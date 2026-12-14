@@ -137,10 +137,10 @@ button.sec{background:#3d3528;color:var(--ink)}
 #bbar{display:flex;height:9px;border-radius:5px;overflow:hidden;background:#3a3122}
 #bbar i{display:block;height:100%}
 #bctl{display:flex;gap:6px;padding:6px 10px 10px}
-#units{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
-.u{min-height:52px;padding:4px 5px;border-radius:12px;background:var(--panel);color:var(--ink);border:2px solid var(--line);display:flex;align-items:center;gap:4px;text-align:left;font-weight:800;font-size:13px}
+#units{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.u{min-height:46px;padding:4px 5px;border-radius:12px;background:var(--panel);color:var(--ink);border:2px solid var(--line);display:flex;align-items:center;gap:4px;text-align:left;font-weight:800;font-size:13px}
 .u[aria-pressed=true]{border-color:var(--gold);background:#4a3e1e}
-.u canvas{width:26px;height:26px;image-rendering:pixelated;flex:none}
+.u canvas{width:28px;height:25px;image-rendering:pixelated;flex:none}
 .u small{display:block;white-space:nowrap;font-size:10px;font-weight:500;color:var(--sub);line-height:1.2}
 #sks{display:flex;gap:5px;padding:6px 10px 0}
 .skb{flex:1;min-height:44px;padding:0 4px;font-size:12px;line-height:1.15}
@@ -158,10 +158,7 @@ button.sec{background:#3d3528;color:var(--ink)}
   <div id="sks"></div>
   <div id="bctl">
     <div id="units" role="group" aria-label="보낼 병종">
-      <button class="u" data-t="spear" aria-pressed="true"><canvas width="7" height="7"></canvas><span>창병<small>기병 잡음</small></span></button>
-      <button class="u" data-t="bow" aria-pressed="false"><canvas width="7" height="7"></canvas><span>궁수<small>창병 잡음</small></span></button>
-      <button class="u" data-t="cav" aria-pressed="false"><canvas width="7" height="7"></canvas><span>기병<small>궁수 잡음</small></span></button>
-    </div>
+</div>
   </div>
   <div id="bover"><h2 id="bovt"></h2><p id="bovp"></p><button id="bback">천하 지도로</button></div>
 </section>
@@ -239,8 +236,19 @@ const SK={'돌격':{cd:22,d:'6초간 이동·공격 강화'},'일기당천':{cd:
 const RULER={1:'유비',2:'조조',3:'손권',4:'원소',5:'동탁',6:'유표',7:'유장',8:'마등'};
 const RIDX={};for(const f in RULER)RIDX[f]=HD.findIndex(h=>h[0]===RULER[f]);
 const LVMAX=5,lvM=lv=>1+.12*((lv||1)-1);
-const U={spear:{hp:4,spd:15,rng:0,w:5},bow:{hp:2,spd:14,rng:30,w:5},cav:{hp:3,spd:25,rng:0,w:7}};
-const BEAT={spear:'cav',bow:'spear',cav:'bow'},TYPES=['spear','bow','cav'];
+// 병종: hp 체력, atk 공격력, def 수비력, spd 속도, rng 사거리, cd 공격 간격, cast 성 피해 배율, w 그림 폭
+const U={spear:{n:'창병',hp:4,atk:1,def:1.2,spd:15,rng:0,cd:.45,cast:1,w:5},
+ sword:{n:'검병',hp:4,atk:1.3,def:1,spd:16,rng:0,cd:.4,cast:1,w:5},
+ bow:{n:'궁병',hp:2,atk:1,def:.7,spd:14,rng:30,cd:.8,cast:.6,w:5},
+ xbow:{n:'노병',hp:2.5,atk:1.4,def:.8,spd:12,rng:40,cd:1.1,cast:.7,w:6},
+ cav:{n:'기병',hp:3.5,atk:1.2,def:1,spd:25,rng:0,cd:.45,cast:1.2,w:7},
+ ram:{n:'충차',hp:6,atk:.4,def:1.4,spd:9,rng:0,cd:.6,cast:3.5,w:8}};
+// 상성: STR[a]에 b가 있으면 a는 b에게 공격 1.6배, b는 a에게 받는 피해를 줄이고(수비 1.3배) 주는 피해도 0.75배
+const STR={spear:['cav'],sword:['spear','bow'],bow:['spear','ram'],xbow:['cav','sword'],cav:['bow','xbow'],ram:[]};
+const TYPES=Object.keys(U);
+const MUL=(a,b)=>STR[a].includes(b)?1.6:STR[b].includes(a)?.75:1;
+const DEFB=(d,a)=>STR[d].includes(a)?1.3:1;
+const unitDmg=(a,b)=>U[a].atk*MUL(a,b)/(U[b].def*DEFB(b,a));
 const NOH={n:'수비대장',a:45,d:50,i:40,s:'철벽'},NOA={n:'무명 장수',a:50,d:45,i:40,s:'돌격'};
 const kf=n=>n>=1000?(n/1000).toFixed(1)+'k':String(Math.round(n));
 const badge=(f,name)=>`<span class="bd" style="background:${FAC[f].c}">${name[0]}</span>`;
@@ -307,7 +315,10 @@ function sprite(rows,pal,flip){const h=rows.length,w=rows[0].length,c=document.c
 const ROWSET={
   spear:[[".HH.s","HHHHs",".FF.s","BBBBs",".BB..",".B.B.",".D.D."],[".HH.s","HHHHs",".FF.s","BBBBs",".BB..","..B..","..DD."]],
   bow:[[".HH..","HHHHw",".FF.w","BBBBw",".BB.w",".B.B.",".D.D."],[".HH..","HHHHw",".FF.w","BBBBw",".BB.w","..B..","..DD."]],
-  cav:[["..HH..s",".HHHH.s","..FF..s",".BBBB.s","NNNNNNm",".N...N.",".N...N."],["..HH..s",".HHHH.s","..FF..s",".BBBB.s","NNNNNNm","N.....N","..N.N.."]]};
+  cav:[["..HH..s",".HHHH.s","..FF..s",".BBBB.s","NNNNNNm",".N...N.",".N...N."],["..HH..s",".HHHH.s","..FF..s",".BBBB.s","NNNNNNm","N.....N","..N.N.."]],
+  sword:[[".HH..","HHHH.",".FF.s","BBBBs",".BB.D",".B.B.",".D.D."],[".HH..","HHHH.",".FF.s","BBBBs",".BB.D","..B..","..DD."]],
+  xbow:[[".HH...","HHHH..",".FF...","BBBwww",".BB.w.",".B.B..",".D.D.."],[".HH...","HHHH..",".FF...","BBBwww",".BB.w.","..B...","..DD.."]],
+  ram:[["HH......","FF......","BBmmmmms","BBNNNNNN",".NNNNNN.",".D....D.",".D....D."],["HH......","FF......","BBmmmmms","BBNNNNNN",".NNNNNN.","..D..D..","..D..D.."]]};
 const SPC={};
 function SP(o){if(SPC[o])return SPC[o];const F=FAC[o],p={H:F.c,F:'#f1c9a0',B:F.d,s:'#e9e6da',D:'#3b2a1c',w:'#9a6a34',N:'#7a5232',m:'#4a2f1a'};const r={};
   for(const t of TYPES)r[t]=[ROWSET[t].map(x=>sprite(x,p,false)),ROWSET[t].map(x=>sprite(x,p,true))];return SPC[o]=r;}
@@ -602,8 +613,8 @@ function startBattle(army,city){
   for(const t of B.tiles){let best=-1,bd=1e9;B.castles.forEach((k,i)=>{const d=Math.hypot(k.x-(t.c*TS+8),k.y-(t.r*TS+8)),w=d/(TS*k.R);if(w<bd){bd=w;best=i;t.zd=d;}});if(bd<=1)t.z=best;}
   B.castles.forEach((k,i)=>{if(k.o>=0)bFlood(i,.5);});
   buildGround(city.id);
-  document.querySelectorAll('.u canvas').forEach(c=>{const t=c.parentNode.dataset.t,sp=SP(P)[t][0][0],g=c.getContext('2d');g.clearRect(0,0,7,7);g.drawImage(sp,Math.floor((7-sp.width)/2),0);});
-  document.querySelectorAll('.u').forEach(x=>x.setAttribute('aria-pressed',String(x.dataset.t==='spear')));
+  $('units').innerHTML=TYPES.map(t=>`<button class="u" data-t="${t}" aria-pressed="${t==='spear'}"><canvas width="8" height="7"></canvas><span>${U[t].n}<small>${t==='ram'?'성 공격 특화':'강 '+STR[t].map(x=>U[x].n).join('·')}</small></span></button>`).join('');
+  document.querySelectorAll('.u canvas').forEach(c=>{const t=c.parentNode.dataset.t,sp=SP(P)[t][0][0],g=c.getContext('2d');g.clearRect(0,0,8,7);g.drawImage(sp,Math.floor((8-sp.width)/2),0);});
   const hc=(f,h,lv)=>{const L=h.list&&h.list[0];return `${L?pimg(L.id):badge(f,h.n)}<span>${h.n}<small>무${h.a} 통${h.d} · 병사Lv${lv}</small></span>`;};
   $('hP').innerHTML=hc(P,B.side[P].h,B.side[P].lv);$('hE').innerHTML=hc(E,B.side[E].h,B.side[E].lv);
   $('bover').style.display='none';mode='bat';show('bat');
@@ -647,8 +658,9 @@ function bAI(dt){
   const mine=B.castles.filter(c=>c.o===f).sort((a,b)=>b.n-a.n);
   for(const c of mine){if(c.n<8)continue;let best=null,bs=1e9;
     for(const t of B.castles){if(t.o===f)continue;const sc=Math.hypot(t.x-c.x,t.y-c.y)+t.n*4-(t.main?25:0);if(sc<bs){bs=sc;best=t;}}
-    if(best&&(c.n*.6>best.n+2||Math.random()<.25)){const near=B.men.filter(m=>m.o===en&&Math.hypot(m.x-c.x,m.y-c.y)<100);let ty=TYPES[Math.random()*3|0];
-      if(near.length&&Math.random()<.7){const cnt={spear:0,bow:0,cav:0};near.forEach(m=>cnt[m.t]++);const top=TYPES.reduce((a,b)=>cnt[a]>=cnt[b]?a:b);ty=TYPES.find(t=>BEAT[t]===top);}
+    if(best&&(c.n*.6>best.n+2||Math.random()<.25)){const near=B.men.filter(m=>m.o===en&&Math.hypot(m.x-c.x,m.y-c.y)<100);let ty=TYPES[Math.random()*5|0];
+      if(near.length&&Math.random()<.7){const cnt={};near.forEach(m=>cnt[m.t]=(cnt[m.t]||0)+1);const top=Object.keys(cnt).reduce((a,b)=>cnt[a]>=cnt[b]?a:b);const ct=TYPES.filter(t=>STR[t].includes(top));if(ct.length)ty=ct[Math.random()*ct.length|0];}
+      else if(!near.length&&best.n>12&&Math.random()<.3)ty='ram';
       bsend(c,best,ty);break;}}
 }
 function bUpdate(dt){
@@ -663,17 +675,17 @@ function bUpdate(dt){
   for(const m of B.men){
     if(m.dl>0){m.dl-=dt;continue;}
     if(m.stun>0){m.stun-=dt;continue;}
-    const st=U[m.t],look=st.rng?st.rng+6:10,sp=m.spd*spdM(m.o);let foe=null,fd=look;
-    for(const e of B.men){if(e.o===m.o||e.dl>0||e.hp<=0)continue;const d=Math.abs(e.x-m.x)+Math.abs(e.y-m.y);if(d<fd){fd=d;foe=e;}}
+    const st=U[m.t],look=m.t==='ram'?0:st.rng?st.rng+6:10,sp=m.spd*spdM(m.o);let foe=null,fd=look;
+    if(look)for(const e of B.men){if(e.o===m.o||e.dl>0||e.hp<=0)continue;const d=Math.abs(e.x-m.x)+Math.abs(e.y-m.y);if(d<fd){fd=d;foe=e;}}
     m.fx=Math.max(0,m.fx-dt);
     if(foe){const dx=foe.x-m.x,dy=foe.y-m.y,d=Math.hypot(dx,dy)||1;m.face=dx<0?1:0;const reach=st.rng||4;
       if(d>reach){m.x+=dx/d*sp*dt;m.y+=dy/d*sp*dt;}
-      else{m.cd-=dt;if(m.cd<=0){const base=BEAT[m.t]===foe.t?2:1;foe.hp-=base*atkM(m.o)/defM(foe.o);m.fx=.12;
-        if(st.rng){m.cd=.75+Math.random()*.2;B.arrows.push({x0:m.x,y0:m.y-4,x1:foe.x,y1:foe.y-3,l:.2});}
-        else{m.cd=.42+Math.random()*.15;burst((m.x+foe.x)/2,(m.y+foe.y)/2-3,base>1?'#ffef7a':'#fff6c8',base>1?5:3,22);}}}}
+      else{m.cd-=dt;if(m.cd<=0){const base=MUL(m.t,foe.t);foe.hp-=unitDmg(m.t,foe.t)*atkM(m.o)/defM(foe.o);m.fx=.12;
+        if(st.rng){m.cd=st.cd+Math.random()*.2;B.arrows.push({x0:m.x,y0:m.y-4,x1:foe.x,y1:foe.y-3,l:.2});}
+        else{m.cd=st.cd+Math.random()*.15;burst((m.x+foe.x)/2,(m.y+foe.y)/2-3,base>1?'#ffef7a':'#fff6c8',base>1?5:3,22);}}}}
     else{const tx=m.to.x+m.ox,ty=m.to.y+m.oy+2,dx=tx-m.x,dy=ty-m.y,d=Math.hypot(dx,dy)||1;m.face=dx<0?1:0;m.x+=dx/d*sp*dt;m.y+=dy/d*sp*dt;
       if(Math.hypot(m.to.x-m.x,m.to.y-m.y)<8){const k=m.to;m.hp=-99;
-        if(k.o===m.o)k.n+=1;else{k.n-=(m.t==='cav'?1.3:1)*atkM(m.o)/defM(k.o)*(k.main&&k.sd==='def'?.8:1);k.hit=.15;burst(k.x,k.y-6,'#fff6c8',2,25);if(k.n<0)bcapture(k,m.o);}}}
+        if(k.o===m.o)k.n+=1;else{k.n-=st.cast*atkM(m.o)/defM(k.o)*(k.main&&k.sd==='def'?.8:1);k.hit=.15;burst(k.x,k.y-6,'#fff6c8',2,25);if(k.n<0)bcapture(k,m.o);}}}
     const t=tileAt(m.x,m.y);if(t&&t.o!==m.o){t.o=m.o;t.t=B.now;}
   }
   for(const m of B.men)if(m.hp<=0&&m.hp>-99){burst(m.x,m.y-3,'#d8d2c0',5,26);burst(m.x,m.y-3,FAC[m.o].c,3,20);}
@@ -761,7 +773,7 @@ bcv.addEventListener('pointerdown',e=>{if(!B||B.over)return;const p=bpt(e),k=bhi
   if(k&&k.o===B.P){B.sel=k;B.drag=p;bcv.setPointerCapture(e.pointerId);}else B.sel=null;});
 bcv.addEventListener('pointermove',e=>{if(B&&B.drag)B.drag=bpt(e);});
 bcv.addEventListener('pointerup',e=>{if(!B||!B.drag)return;const p=bpt(e),k=bhit(p.x,p.y);B.drag=null;if(B.sel&&k&&k!==B.sel){bsend(B.sel,k,B.utype);B.sel=null;}});
-document.querySelectorAll('.u').forEach(b=>b.addEventListener('click',()=>{if(!B)return;B.utype=b.dataset.t;document.querySelectorAll('.u').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));}));
+$('units').addEventListener('click',e=>{const b=e.target.closest('.u');if(!B||!b)return;B.utype=b.dataset.t;document.querySelectorAll('.u').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));});
 $('sks').addEventListener('click',e=>{const b=e.target.closest('.skb');if(B&&b){useSkill(B.P,+b.dataset.j);bHud();}});
 
 // ================= accounts & saves =================
