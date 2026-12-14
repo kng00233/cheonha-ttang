@@ -44,7 +44,7 @@ canvas.g{flex:1;min-height:0;width:100%;display:block}
 #ctx{font-size:16px;line-height:1.6;min-height:52px}
 #cnx{position:absolute;right:14px;bottom:8px;font-size:12px;color:#c9a24a}
 #cskip{position:absolute;right:10px;top:10px;min-height:32px;font-size:12px;padding:4px 12px;border-radius:14px;border:1px solid #fff6;background:#0006;color:#fff}
-#scgrid{display:flex;flex-direction:column;gap:6px}.scb{text-align:left;background:var(--panel);color:var(--ink);border:2px solid var(--line);padding:10px 12px;border-radius:12px;min-height:56px}.scb b{font:400 19px 'Black Han Sans',sans-serif;color:var(--gold)}.scb small{display:block;color:var(--sub);font-size:12px;font-weight:500}.scb[aria-pressed=true]{border-color:var(--gold);background:#3d3020}
+#scgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.scb{text-align:center;background:var(--panel);color:var(--ink);border:2px solid var(--line);padding:6px 4px;border-radius:12px;min-height:52px}.scb b{display:block;font:400 16px 'Black Han Sans',sans-serif;color:var(--gold)}.scb span{font-size:11px;color:var(--sub)}.scb[aria-pressed=true]{border-color:var(--gold);background:#3d3020}
 .goal{background:#3d3020;border-radius:8px;padding:6px 9px;font-size:13px}
 #fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .fc{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;background:var(--panel);color:var(--ink);border:2px solid var(--line);padding:10px;min-height:96px;border-radius:14px}
@@ -97,9 +97,8 @@ button.sec{background:#3d3528;color:var(--ink)}
 </section>
 <section id="sel" class="scr">
   <button id="selback">← 저장 슬롯으로</button>
-  <h1>시나리오</h1>
-  <div id="scgrid"></div>
-  <h1 style="font-size:30px">세력 선택</h1>
+  <h1>새 천하</h1>
+  <div id="scgrid" role="group" aria-label="시나리오"></div>
   <p id="scdesc"></p>
   <div id="fgrid"></div>
 </section>
@@ -1169,8 +1168,8 @@ async function boot(){
 
 // ================= select screen =================
 let selSc='civil';
-function renderSel(){$('scgrid').innerHTML=Object.entries(SCN).map(([k,v])=>`<button class="scb" data-sc="${k}" aria-pressed="${k===selSc}"><b>${v.n}</b> <span>${v.y}년</span><small>${v.d}</small></button>`).join('');
-  $('scdesc').textContent='목표: '+SCN[selSc].goal;
+function renderSel(){$('scgrid').innerHTML=Object.entries(SCN).map(([k,v])=>`<button class="scb" data-sc="${k}" aria-pressed="${k===selSc}"><b>${v.n}</b><span>${v.y}년</span></button>`).join('');
+  $('scdesc').innerHTML=`${SCN[selSc].d}<br><b style="color:var(--gold)">목표</b> ${SCN[selSc].goal}${(SCN[selSc].no||[]).length?' · 동탁군은 이 시나리오의 적이라 고를 수 없어요':''}`;
   const YC=selSc==='yellow'?['업','평원','완','수춘']:[];
   $('fgrid').innerHTML=[1,2,3,4,5,6,7,8].filter(f=>!(SCN[selSc].no||[]).includes(f)).map(f=>{const n=Object.entries(OWN).filter(([c,o])=>o===f&&!YC.includes(c)).length,hs=HD.filter(h=>h[1]===f).slice(1,4).map(h=>h[0]).join('·');
   return `<button class="fc" data-f="${f}" style="border-color:${FAC[f].d}"><b>${rimg(f)}${FAC[f].n}군</b><small>성 ${n}곳 · ${hs}</small><em>${FAC[f].diff}</em></button>`;}).join('');}
