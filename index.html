@@ -354,7 +354,7 @@ const mapBg=document.createElement('canvas');mapBg.width=MW;mapBg.height=MH;
 
 // ================= map state =================
 let G;
-const ADJ=CT.map((c,i)=>{const d=CT.map((o,j)=>({j,d:Math.hypot(o[1]-c[1],o[2]-c[2])})).filter(o=>o.j!==i).sort((a,b)=>a.d-b.d);return d.filter((o,k)=>k<3||(k<4&&o.d<60)).filter(o=>o.d<95).map(o=>o.j);});
+const ADJ=CT.map((c,i)=>{const d=CT.map((o,j)=>({j,d:Math.hypot(o[1]-c[1],o[2]-c[2])})).filter(o=>o.j!==i).sort((a,b)=>a.d-b.d);return d.filter((o,k)=>k<4||(k<5&&o.d<70)).filter(o=>o.d<105).map(o=>o.j);});
 ADJ.forEach((a,i)=>a.forEach(j=>{if(!ADJ[j].includes(i))ADJ[j].push(i);}));
 const CS=8,CC=MW/CS,CR=MH/CS;
 const CELLS=[];
@@ -404,12 +404,25 @@ function toast(t){const d=document.createElement('div');d.textContent=t;$('toast
   while($('toast').children.length>3)$('toast').lastChild.remove();}
 function mfloat(x,y,txt,col){G.floats.push({x,y,txt,col,l:1.6});}
 
+const cdist=(a,b)=>Math.hypot(G.cities[a].x-G.cities[b].x,G.cities[a].y-G.cities[b].y);
+// 길찾기: 도로(ADJ)를 따라 가장 짧은 길. 우리 땅이 아닌 도시를 지나는 길은 4배 비싸게 봐서 피해 가고, 그래도 지나야 하면 그 도시에서 먼저 전투가 난다.
+function route(s,t,o){const n=G.cities.length,D=Array(n).fill(1e9),P=Array(n).fill(-1),done=Array(n).fill(false);D[s]=0;
+  for(;;){let u=-1;for(let i=0;i<n;i++)if(!done[i]&&D[i]<1e9&&(u<0||D[i]<D[u]))u=i;if(u<0||u===t)break;done[u]=true;
+    for(const v of ADJ[u]){const w=cdist(u,v)*(v!==t&&G.cities[v].o!==o?4:1);if(D[u]+w<D[v]){D[v]=D[u]+w;P[v]=u;}}}
+  if(D[t]>=1e9)return null;const path=[];for(let v=t;v!==s;v=P[v])path.unshift(v);return path;}
+// 보급: 길이 100당 우리 땅 안 1%, 우리 땅 밖 5% 병력 손실
+const supplyLoss=(a,b,o)=>cdist(a,b)/100*(G.cities[a].o===o&&G.cities[b].o===o?.01:.05);
+function routeInfo(s,path,o){let len=0,loss=0,prev=s;for(const v of path){len+=cdist(prev,v);loss+=supplyLoss(prev,v,o);prev=v;}return {len,loss:Math.min(.5,loss),days:Math.ceil(len/10/4*30)};}
 function dispatch(from,to,frac,hids){
-  hids=hids||[];const tr=Math.floor(from.troops*frac);if(tr<300)return false;from.troops-=tr;
+  hids=hids||[];const path=route(from.id,to.id,from.o);if(!path)return false;
+  const tr=Math.floor(from.troops*frac);if(tr<300)return false;from.troops-=tr;
   from.heroes=from.heroes.filter(i=>!hids.includes(i));
-  const len=Math.hypot(to.x-from.x,to.y-from.y);
-  G.armies.push({o:from.o,from:from.id,to:to.id,troops:tr,heroes:hids,p:0,len,lv:from.lv||1});return true;
+  const nx=path.shift();
+  G.armies.push({o:from.o,from:from.id,to:nx,dest:to.id,path,troops:tr,heroes:hids,p:0,len:cdist(from.id,nx),lv:from.lv||1});return true;
 }
+function step(a){const c=G.cities[a.to];a.troops=Math.max(1,Math.round(a.troops*(1-supplyLoss(a.from,a.to,a.o))));
+  if(c.o===a.o&&a.path&&a.path.length){a.from=a.to;a.to=a.path.shift();a.p=0;a.len=cdist(a.from,a.to);return true;}
+  a.path=[];return false;}
 function aiLead(c){if(!c.heroes.length||Math.random()<.2)return [];const s=c.heroes.map(H).sort((x,y)=>y.a-x.a);return s.slice(0,Math.min(2,Math.max(1,s.length-1))).map(h=>h.id);}
 
 function arrive(a){
@@ -494,7 +507,8 @@ function mUpdate(dt){
   for(const c of G.cities)if(c.o>0&&c.troops<cap(c))c.troops=Math.min(cap(c),c.troops+grow(c)*dt);
   G.inc-=dt;if(G.inc<=0){G.inc+=4;for(const c of G.cities)if(c.o>0)G.gold[c.o]=(G.gold[c.o]||0)+income(c);}
   for(let i=G.pend.length-1;i>=0;i--){const p=G.pend[i];if(G.t>=p.at){if(p.cell.o!==p.o){p.cell.o=p.o;p.cell.t=G.t;}G.pend.splice(i,1);}}
-  for(const a of G.armies){a.p+=10*dt/a.len;}
+  for(const a of G.armies){const own=G.cities[a.from].o===a.o&&G.cities[a.to].o===a.o;a.p+=(own?13:10)*dt/a.len;}
+  for(const a of G.armies)if(a.p>=1)step(a);
   const done=G.armies.filter(a=>a.p>=1);G.armies=G.armies.filter(a=>a.p<1);done.forEach(arrive);
   for(let f=1;f<=8;f++){if(f===G.P||G.dead[f])continue;G.aiT[f]-=dt;if(G.aiT[f]<=0){G.aiT[f]=5+Math.random()*4;mAI(f);}}
   for(const t of G.floats){t.l-=dt;t.y-=8*dt;}G.floats=G.floats.filter(t=>t.l>0);
@@ -515,7 +529,7 @@ let lastPanel='';
 function renderPanel(soft){
   const p=$('mpanel');let h='';
   if(G.sel==null){const mine=G.cities.filter(c=>c.o===G.P),tr=mine.reduce((s,c)=>s+c.troops,0),hs=mine.reduce((s,c)=>s+c.heroes.length,0);
-    h=`<h3>${FAC[G.P].n}군 <span>총병력 ${kf(tr)} · 장수 ${hs}명</span></h3><p>우리 성(${FAC[G.P].n} 색)을 누르고, 이어서 이웃 도시를 누르면 병력 70%가 출진해요. 적 도시에 닿으면 전투가 시작돼요.</p>`;}
+    h=`<h3>${FAC[G.P].n}군 <span>총병력 ${kf(tr)} · 장수 ${hs}명</span></h3><p>우리 성(${FAC[G.P].n} 색)을 누르고, 이어서 아무 도시나 누르면 병력 70%가 도로를 따라 출진해요. 멀수록 오래 걸리고, 우리 땅 밖에서는 보급 손실이 커요. 적 도시에 닿으면 전투가 시작돼요.</p>`;}
   else{const c=G.cities[G.sel],own=c.o===G.P;
     h=`<h3>${c.o>0?rimg(c.o):badge(c.o,FAC[c.o].n)}${c.n} ${c.o>0?`<em class="lvt">Lv${c.lv||1}</em>`:''}<span>${FAC[c.o].n}${c.o?'군':''} · 병력 ${kf(c.troops)}${c.big?' · 대도시':''}</span></h3>`;
     if(own){const mx=(c.lv||1)>=LVMAX,k=upCost(c);
@@ -523,7 +537,7 @@ function renderPanel(soft){
     if(c.o===0){const fr=c.heroes.filter(i=>H(i).f===0),nb=ADJ[c.id].some(j=>G.cities[j].o===G.P);
       h+=fr.length?`<p>${nb?'재야 장수를 금으로 등용할 수 있어요. 성공하면 이웃한 우리 성으로 와요.':'재야 장수가 있어요. 이웃한 우리 성이 있어야 등용할 수 있어요.'}</p>`+fr.map(i=>{const x=H(i),k=rcCost(x),cd=G.rcd[i]>G.t;
         return `<div class="rc">${pimg(i)}<span>${x.n}<small>무${x.a} 통${x.d} 지${x.i} · ${x.s}</small></span><button data-rc="${i}" ${!nb||cd||G.gold[G.P]<k?'disabled':''}>${cd?`${Math.ceil(G.rcd[i]-G.t)}초 후`:`등용 · 금 ${k}`}<small>성공 ${Math.round(rcChance(x,G.P)*100)}%</small></button></div>`;}).join(''):'<p>재야 장수가 없어요.</p>';}
-    if(own){const ld=leadOf(c);h+=`<p>${c.heroes.length?`함께 출진할 장수를 최대 3명까지 고르고(${ld.length}/3) 노란 테두리의 이웃 도시를 누르세요`:'장수가 없어도 출진할 수 있어요 (무명 장수)'}${c.troops<500?' · 병력이 부족해요':''}</p>`;
+    if(own){const ld=leadOf(c);h+=`<p>${c.heroes.length?`함께 출진할 장수를 최대 3명까지 고르고(${ld.length}/3) 보낼 도시를 누르세요(먼 곳도 길을 따라 가요). 다른 우리 성을 고르려면 이 성을 한 번 더 눌러 선택을 풀어요`:'장수가 없어도 출진할 수 있어요 (무명 장수)'}${c.troops<500?' · 병력이 부족해요':''}</p>`;
       h+=`<div class="hl">${c.heroes.map(i=>{const x=H(i);return `<button class="hc" data-h="${i}" aria-pressed="${ld.includes(i)}">${pimg(i)}<span>${x.n}<small>무${x.a} 통${x.d} 지${x.i} · ${x.s}</small></span></button>`;}).join('')}</div>`;}
     else if(c.o>0){h+=`<div class="hl">${c.heroes.map(i=>{const x=H(i);return `<div class="hc">${pimg(i)}<span>${x.n}<small>무${x.a} 통${x.d} 지${x.i} · ${x.s}</small></span></div>`;}).join('')||'<p>장수 없음</p>'}</div>`;}}
   if(soft&&h===lastPanel)return;lastPanel=h;p.innerHTML=h;
@@ -539,8 +553,13 @@ mcv.addEventListener('pointerdown',e=>{if(mode!=='map'||modalOpen)return;const r
   let b=null,bd=16;for(const c of G.cities){const d=Math.hypot(c.x-x,c.y-y);if(d<bd){bd=d;b=c;}}
   if(!b){G.sel=null;renderPanel();return;}
   const s=G.sel!=null?G.cities[G.sel]:null;
-  if(s&&s.o===G.P&&b!==s&&ADJ[s.id].includes(b.id)){
-    const ld=leadOf(s).slice();if(dispatch(s,b,.7,ld)){toast(`${ld.length?ld.map(i=>H(i).n).join('·'):'무명 장수'} 출진 → ${b.n}`);G.lead[s.id]=[];G.sel=null;}else toast('병력이 부족해요');renderPanel();return;}
+  if(s&&s.o===G.P&&b!==s){
+    const path=route(s.id,b.id,G.P);if(!path){toast('갈 수 있는 길이 없어요');return;}
+    if(s.troops*.7<300){toast('병력이 부족해요');return;}
+    const ri=routeInfo(s.id,path,G.P),ld=leadOf(s).slice();
+    if(dispatch(s,b,.7,ld)){const via=path.slice(0,-1).map(i=>G.cities[i].n),fb=path.slice(0,-1).find(i=>G.cities[i].o!==G.P);
+      toast(`${ld.length?ld.map(i=>H(i).n).join('·'):'무명 장수'} 출진 → ${b.n}${via.length?` (${via.join('→')} 경유)`:''} · 약 ${ri.days}일 · 보급 손실 ${Math.round(ri.loss*100)}%${fb!=null?` · ${G.cities[fb].n}에서 먼저 전투`:''}`);G.lead[s.id]=[];G.sel=null;}
+    renderPanel();return;}
   G.sel=G.sel===b.id?null:b.id;renderPanel();});
 document.querySelectorAll('#spd button').forEach(b=>b.addEventListener('click',()=>setSpeed(+b.dataset.s)));
 function setSpeed(s){speed=s;document.querySelectorAll('#spd button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.s===s)));}
@@ -561,6 +580,8 @@ function mDraw(){
     g.fillStyle=FAC[c.o].c;g.fillRect(c.x-r,c.y-r,r*2,r*2);g.fillStyle=FAC[c.o].l;g.fillRect(c.x-r,c.y-r,r*2,1.5);
     if(c.big){g.fillStyle=FAC[c.o].d;g.fillRect(c.x-1.5,c.y-1,3,4);}
     for(let k=1;k<(c.lv||1);k++){g.fillStyle='#1c1408';g.fillRect(c.x+r+1.5,c.y+r-k*3,3,3);g.fillStyle='#ffe27a';g.fillRect(c.x+r+2,c.y+r-k*3+.5,2,2);}}
+  for(const a of G.armies){if(a.o!==G.P||!a.path||!a.path.length)continue;g.strokeStyle=FAC[a.o].l;g.globalAlpha=.8;g.lineWidth=1.2;g.setLineDash([3,2]);g.lineDashOffset=-T*12;g.beginPath();
+    let c=G.cities[a.to];g.moveTo(c.x,c.y);for(const v of a.path){c=G.cities[v];g.lineTo(c.x,c.y);}g.stroke();g.setLineDash([]);g.globalAlpha=1;}
   for(const a of G.armies){const f=G.cities[a.from],t=G.cities[a.to],x=f.x+(t.x-f.x)*a.p,y=f.y+(t.y-f.y)*a.p;
     g.fillStyle='#2a2116';g.fillRect(x-.5,y-9,1,10);g.fillStyle=FAC[a.o].c;g.fillRect(x+.5,y-9,8,6);g.fillStyle=FAC[a.o].d;g.fillRect(x+.5,y-4,8,1);
     g.fillStyle='#fff';g.font='400 5px "Black Han Sans",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(a.heroes.length?H(a.heroes[0]).n[0]:'군',x+4.5,y-6.3);
