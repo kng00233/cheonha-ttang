@@ -418,7 +418,7 @@ for(let r=0;r<CR;r++)for(let c=0;c<CC;c++){const x=c*CS+4,y=r*CS+4;let city=-1,b
 // ===== 시나리오 =====
 const SCN={
  civil:{n:'군웅할거',y:190,d:'190년. 황실의 힘이 다하고 각지의 영웅들이 천하를 두고 다퉈요.',goal:'성 39곳을 모두 차지해 천하 통일',intro:'civil'},
- coalition:{n:'반동탁 연합',y:190,d:'190년. 동탁이 낙양을 틀어쥐자 제후들이 연합군을 일으켰어요. 동탁군은 아주 강해요.',goal:'2년 안에 우리 손으로 낙양 점령',intro:'coal',no:[5]},
+ coalition:{n:'반동탁 연합',y:190,d:'190년. 동탁이 낙양을 틀어쥐자 제후들이 연합군을 일으켰어요. 동탁군은 아주 강해요.',goal:'2년 안에 우리 손으로 낙양 점령',intro:'coal',goal5:'2년 동안 낙양 지키기 (연합 제후 하나를 무너뜨리면 바로 달성)'},
  yellow:{n:'황건의 봉기',y:184,d:'184년. 누런 띠를 두른 무리가 업·평원·완·수춘을 차지했어요. 황건군은 병력이 빨리 불어나요.',goal:'2년 안에 황건군을 무너뜨리고, 본거지(업·평원·완) 하나 이상을 우리가 점령',intro:'yellow'}};
 const cityN=n=>G.cities.find(c=>c.n===n);
 function scSetup(id){const S0=SCN[id];G.sc={id,by:YEAR*2,caps:0,done:0};G.y0=S0.y;
@@ -433,8 +433,12 @@ function scSetup(id){const S0=SCN[id];G.sc={id,by:YEAR*2,caps:0,done:0};G.y0=S0.
 function scGoalText(){const sc=G.sc;if(!sc||sc.id==='civil')return '';const left=Math.max(0,Math.ceil((sc.by-G.t)/4));
   const st=sc.done===1?'달성!':sc.done===-1?'실패':`${fmtM(left)} 남음`;
   const prog=sc.id==='yellow'?` · 본거지 점령 ${sc.caps||0}`:'';
-  return `<p class="goal"><b>${SCN[sc.id].n}</b> 목표: ${SCN[sc.id].goal}${prog} · <b>${st}</b></p>`;}
+  return `<p class="goal"><b>${SCN[sc.id].n}</b> 목표: ${sc.id==='coalition'&&G.P===5?SCN.coalition.goal5:SCN[sc.id].goal}${prog} · <b>${st}</b></p>`;}
 function scCheck(){const sc=G.sc;if(!sc||sc.done||sc.id==='civil')return;
+  if(sc.id==='coalition'&&G.P===5){const l=cityN('낙양');
+    if(l.o!==5){sc.done=-1;cutQ.push('fail');}
+    else if([1,2,3,4,6,7,8].some(f=>G.dead[f])||G.t>=sc.by){sc.done=1;G.gold[5]+=2000;cutQ.push('win');}
+    if(sc.done){for(const k in G.dip)if(G.dip[k].sc)delete G.dip[k];cutQ.unshift('coalEnd');}return;}
   if(sc.id==='coalition'){const l=cityN('낙양');
     if(l.o===G.P){sc.done=1;G.gold[G.P]+=2000;cutQ.push('win');}
     else if(l.o!==5){sc.done=-1;cutQ.push('fail');}
@@ -819,8 +823,10 @@ function CUTS(k){const P=G.P,rn=rulerN(P),me=hidx(rn);
   yfall:{sc:'village',crowd:'#f2cc1e',march:1,mt:12,tx:[['','본거지 한 곳이 무너지자 황건의 기세가 크게 꺾였다.'],['장보','형님께서 병상에 누우셨다… 그래도 누런 하늘은 꺼지지 않는다!',hidx('장보')],['','남은 황건군의 병력이 줄었다.']]},
   coal:{sc:'camp',crowd:FAC[P].c,march:1,mt:12,title:['190년','반동탁 연합'],tx:[['','동탁이 어린 황제를 끼고 낙양을 틀어쥐었다. 도성의 백성들은 숨을 죽였다.'],['동탁','낙양은 내 손안에 있다. 감히 누가 나를 막겠느냐!',hidx('동탁'),'shake'],
      ['','각지의 제후들이 군막에 모여 연합군을 일으켰다.',-1,'flags'],['원소','우리는 한마음으로 역적을 친다. 먼저 낙양에 드는 자가 으뜸 공을 세울 것이오.',hidx('원소')],
-     ...(P!==4?[[rn,'좋소. 낙양 성문을 가장 먼저 여는 것은 우리가 될 것이오.',me]]:[]),['','목표: 2년 안에 우리 손으로 낙양을 차지하라. 그동안 연합 제후끼리는 동맹이에요.']]},
-  coalEnd:{sc:'palace',fire:1,tx:[['','낙양이 불길에 휩싸였다. 공을 다투던 제후들은 서로를 의심하기 시작했다.'],['','연합이 흩어졌다. 이제 모든 제후가 다시 적이에요.']]},
+     ...(P===5?[['동탁','제후 따위가 몇이 모이든 상관없다. 성문을 굳게 닫고 하나씩 짓밟아 주마.',hidx('동탁')],['여포','의부님, 저 방천극 앞에 설 자는 아무도 없습니다.',hidx('여포')],
+       ['','목표: 2년 동안 낙양을 지켜라. 연합 제후 하나를 무너뜨리면 바로 이겨요. 연합 제후들은 서로 동맹이라 모두 우리를 노려요.']]
+      :[...(P!==4?[[rn,'좋소. 낙양 성문을 가장 먼저 여는 것은 우리가 될 것이오.',me]]:[]),['','목표: 2년 안에 우리 손으로 낙양을 차지하라. 그동안 연합 제후끼리는 동맹이에요.']])]},
+  coalEnd:cityN('낙양').o===5?{sc:'camp',tx:[['','연합군은 끝내 낙양을 넘지 못했다. 제후들은 서로를 탓하며 군막을 걷었다.'],['','연합이 흩어졌다. 이제 모든 제후가 다시 서로의 적이에요.']]}:{sc:'palace',fire:1,tx:[['','낙양이 불길에 휩싸였다. 공을 다투던 제후들은 서로를 의심하기 시작했다.'],['','연합이 흩어졌다. 이제 모든 제후가 다시 적이에요.']]},
   win:{sc:'field',crowd:FAC[P].c,march:1,mt:12,title:['시나리오','목표 달성!'],tx:[[rn,'해냈다! 천하가 우리 이름을 듣게 될 것이다.',me],['','보상으로 금 2,000을 받았어요. 이어서 천하 통일을 계속할 수 있어요.']]},
   fail:{sc:'field',tx:[['','시나리오 목표를 이루지 못했어요.'],[rn,'아직 끝나지 않았다. 천하는 여전히 주인을 기다린다.',me],['','이어서 천하 통일을 계속할 수 있어요.']]}};
   return L[k];}
@@ -1169,7 +1175,7 @@ async function boot(){
 // ================= select screen =================
 let selSc='civil';
 function renderSel(){$('scgrid').innerHTML=Object.entries(SCN).map(([k,v])=>`<button class="scb" data-sc="${k}" aria-pressed="${k===selSc}"><b>${v.n}</b><span>${v.y}년</span></button>`).join('');
-  $('scdesc').innerHTML=`${SCN[selSc].d}<br><b style="color:var(--gold)">목표</b> ${SCN[selSc].goal}${(SCN[selSc].no||[]).length?' · 동탁군은 이 시나리오의 적이라 고를 수 없어요':''}`;
+  $('scdesc').innerHTML=`${SCN[selSc].d}<br><b style="color:var(--gold)">목표</b> ${SCN[selSc].goal}${SCN[selSc].goal5?`<br><b style="color:var(--gold)">동탁군으로 하면</b> ${SCN[selSc].goal5}`:''}`;
   const YC=selSc==='yellow'?['업','평원','완','수춘']:[];
   $('fgrid').innerHTML=[1,2,3,4,5,6,7,8].filter(f=>!(SCN[selSc].no||[]).includes(f)).map(f=>{const n=Object.entries(OWN).filter(([c,o])=>o===f&&!YC.includes(c)).length,hs=HD.filter(h=>h[1]===f).slice(1,4).map(h=>h[0]).join('·');
   return `<button class="fc" data-f="${f}" style="border-color:${FAC[f].d}"><b>${rimg(f)}${FAC[f].n}군</b><small>성 ${n}곳 · ${hs}</small><em>${FAC[f].diff}</em></button>`;}).join('');}
