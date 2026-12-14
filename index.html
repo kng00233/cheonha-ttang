@@ -78,7 +78,7 @@ button.sec{background:#3d3528;color:var(--ink)}
   <p id="lmode">불러오는 중…</p>
   <form id="lform" novalidate>
     <div id="cloudF" style="display:none;flex-direction:column;gap:10px">
-      <label>이메일<input id="lem" type="email" autocomplete="email" inputmode="email"></label>
+      <label>아이디 (영문·숫자·_ 3~16자)<input id="lem" type="text" autocomplete="username" autocapitalize="off" spellcheck="false" maxlength="16"></label>
       <label>비밀번호 (6자 이상)<input id="lpw" type="password" autocomplete="current-password"></label>
       <div class="row"><button type="submit">로그인</button><button type="button" id="lsignup" class="sec">회원가입</button></div>
     </div>
@@ -1127,21 +1127,24 @@ async function delSlot(i){LS.del(lkey(i));if(S.mode==='cloud'){const {error}=awa
 const loadScript=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s);});
 function lmsg(t){$('lmsg').textContent=t||'';}
 function renderLogin(){mode='login';show('login');
-  if(S.mode==='cloud'){$('lmode').textContent='이메일로 로그인하면 폰·노트북 어디서나 이어서 할 수 있어요.';$('cloudF').style.display='flex';$('localF').style.display='none';}
+  if(S.mode==='cloud'){$('lmode').textContent='아이디로 로그인하면 폰·노트북 어디서나 이어서 할 수 있어요. 처음이면 아이디와 비밀번호를 정하고 회원가입을 누르세요.';$('cloudF').style.display='flex';$('localF').style.display='none';}
   else{$('lmode').textContent='군주 이름을 정하면 진행 상황이 이 기기(브라우저)에 저장돼요.';$('cloudF').style.display='none';$('localF').style.display='flex';
     const ps=LS.get('cht.profiles')||[];
     $('profs').innerHTML=ps.length?ps.map(n=>`<button type="button" data-p="${n.replace(/[&<>"']/g,'')}">${n.replace(/[&<>"']/g,'')}</button>`).join(''):'';}}
 $('profs').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b){$('lname').value=b.dataset.p;localLogin();}});
 function localLogin(){const n=$('lname').value.trim().replace(/[&<>"'.]/g,'').slice(0,12);if(!n){lmsg('이름을 입력해 주세요');return;}
   const ps=(LS.get('cht.profiles')||[]).filter(x=>x!==n);ps.unshift(n);LS.set('cht.profiles',ps.slice(0,8));LS.set('cht.last',n);S.user={name:n};lmsg('');openSlots();}
-async function cloudAuth(signup){const email=$('lem').value.trim(),password=$('lpw').value;
-  if(!email||password.length<6){lmsg('이메일과 6자 이상 비밀번호를 입력해 주세요');return;}
+const ID_DOMAIN='cheonha-ttang.github.io';
+async function cloudAuth(signup){const id=$('lem').value.trim().toLowerCase(),password=$('lpw').value;
+  if(!/^[a-z0-9_]{3,16}$/.test(id)){lmsg('아이디는 영문 소문자·숫자·_ 3~16자로 정해 주세요');return;}
+  if(password.length<6){lmsg('비밀번호는 6자 이상이에요');return;}
+  const email=`${id}@${ID_DOMAIN}`;
   lmsg(signup?'가입하는 중…':'로그인하는 중…');
   try{const r=signup?await sb.auth.signUp({email,password}):await sb.auth.signInWithPassword({email,password});
     if(r.error)throw r.error;
-    if(!r.data.session){lmsg('확인 메일을 보냈어요. 메일의 링크를 누른 뒤 로그인해 주세요.');return;}
+    if(!r.data.session){lmsg('가입됐어요. 로그인을 눌러 주세요.');return;}
     setCloudUser(r.data.session.user);lmsg('');openSlots();}
-  catch(e){const m=String(e.message||e);lmsg(/Invalid login/i.test(m)?'이메일 또는 비밀번호가 맞지 않아요':/registered/i.test(m)?'이미 가입된 이메일이에요. 로그인해 주세요':'오류: '+m);}}
+  catch(e){const m=String(e.message||e);lmsg(/Invalid login/i.test(m)?'아이디 또는 비밀번호가 맞지 않아요':/registered|exists/i.test(m)?'이미 있는 아이디예요. 다른 아이디를 쓰거나 로그인해 주세요':'오류: '+m);}}
 function setCloudUser(u){S.user={id:u.id,name:(u.email||'').split('@')[0]};}
 $('lform').addEventListener('submit',e=>{e.preventDefault();if(S.mode==='cloud')cloudAuth(false);else localLogin();});
 $('lsignup').addEventListener('click',()=>cloudAuth(true));
