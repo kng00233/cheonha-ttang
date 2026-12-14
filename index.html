@@ -361,15 +361,15 @@ const CELLS=[];
 for(let r=0;r<CR;r++)for(let c=0;c<CC;c++){const x=c*CS+4,y=r*CS+4;let city=-1,bd=62;if(!inPoly(x,y,SEA))CT.forEach((t,i)=>{const d=Math.hypot(t[1]-x,t[2]-y);if(d<bd){bd=d;city=i;}});CELLS.push({c,r,city,d:bd,o:-9,t:-9});}
 
 function newGame(P,data){
-  G={P,t:0,cities:CT.map((c,i)=>({id:i,n:c[0],x:c[1],y:c[2],big:c[3],o:OWN[c[0]]||0,troops:0,heroes:[],lv:1})),gold:{},inc:4,rcd:{},
+  G={P,t:0,cities:CT.map((c,i)=>({id:i,n:c[0],x:c[1],y:c[2],big:c[3],o:OWN[c[0]]||0,troops:0,heroes:[],lv:1})),gold:{},food:{},inc:4,rcd:{},
     heroes:HD.map((h,i)=>({id:i,n:h[0],f:h[1],a:h[2],d:h[3],i:h[4],s:h[5]})),armies:[],floats:[],pend:[],queue:[],sel:null,lead:{},aiT:{},autoDef:false,autoAtt:false,over:false,dead:{}};
   for(const c of G.cities)c.troops=c.o?3000+(c.big?2500:0)+Math.random()*800:1200+Math.random()*900;
   HD.forEach((h,i)=>{const c=G.cities.find(x=>x.n===h[6]);c.heroes.push(i);});
-  for(let f=1;f<=8;f++){G.aiT[f]=3+Math.random()*4;G.gold[f]=1000;}
+  for(let f=1;f<=8;f++){G.aiT[f]=3+Math.random()*4;G.gold[f]=1000;G.food[f]=1500;}
   for(const cell of CELLS)if(cell.city>=0)cell.o=-9;
   G.saveT=45;
   if(data){G.t=data.t;data.cities.forEach((d,i)=>{const c=G.cities[i];c.o=d[0];c.troops=d[1];c.heroes=d[2];c.lv=d[3]||1;});
-    data.heroes.forEach((f,i)=>G.heroes[i].f=f);if(data.gold)Object.assign(G.gold,data.gold);
+    data.heroes.forEach((f,i)=>G.heroes[i].f=f);if(data.gold)Object.assign(G.gold,data.gold);if(data.food)Object.assign(G.food,data.food);
     for(let i=data.heroes.length;i<HD.length;i++)placeNew(i);G.armies=data.armies||[];G.dead=data.dead||{};G.autoDef=!!data.autoDef;G.autoAtt=!!data.autoAtt;
     if(data.ba)G.queue.push(data.ba);
     for(const cell of CELLS)if(cell.city>=0){const o=G.cities[cell.city].o;cell.o=o||-9;cell.t=-9;}}
@@ -382,7 +382,7 @@ function placeNew(i){const h=G.heroes[i],home=G.cities.find(c=>c.n===HD[i][6]);
   h.f=0;const nc=home.o===0?home:G.cities.filter(c=>c.o===0).sort((a,b)=>Math.hypot(a.x-home.x,a.y-home.y)-Math.hypot(b.x-home.x,b.y-home.y))[0];
   if(nc)nc.heroes.push(i);else h.f=-2;}
 function dateStr(){return `${190+Math.floor(G.t/48)}년 ${Math.floor(G.t/4)%12+1}월`;}
-function snap(){return {v:1,P:G.P,t:G.t,cities:G.cities.map(c=>[c.o,Math.round(c.troops),c.heroes.slice(),c.lv]),gold:G.gold,heroes:G.heroes.map(h=>h.f),
+function snap(){return {v:1,P:G.P,t:G.t,cities:G.cities.map(c=>[c.o,Math.round(c.troops),c.heroes.slice(),c.lv]),gold:G.gold,food:G.food,heroes:G.heroes.map(h=>h.f),
   armies:G.armies.map(a=>({...a,heroes:a.heroes.slice()})),dead:G.dead,autoDef:G.autoDef,autoAtt:G.autoAtt,ba:G.battleArmy||null,
   meta:{f:G.P,date:dateStr(),cities:G.cities.filter(c=>c.o===G.P).length,at:Date.now()}};}
 let saving=null;
@@ -392,6 +392,10 @@ async function saveNow(manual){if(!G||G.over||!S.user)return;const d=snap();
 const cap=c=>(c.big?15000:9000)*(1+.15*((c.lv||1)-1));
 const upCost=c=>Math.round((c.big?600:400)*(c.lv||1));
 const income=c=>(c.big?110:55)*(1+.1*((c.lv||1)-1));
+// 군량: 성마다 매달 수확, 병력 1,000명당 매달 6 소비. 출진할 때 병력 1,000명·길이 100당 25를 싣고 간다.
+const harvest=c=>(c.big?150:90)*(1+.1*((c.lv||1)-1));
+const foodCost=(troops,len)=>Math.round(troops/1000*len/100*25);
+const FOOD_BUY={gold:100,food:250};
 const rcCost=h=>Math.round(150+(h.a+h.d+h.i)*2.5);
 const rcChance=(h,f)=>{const pal=G.cities.filter(c=>c.o===f).reduce((m,c)=>Math.max(m,...c.heroes.map(j=>H(j).i)),40);return Math.max(.2,Math.min(.9,.8-(h.a+h.d+h.i-170)/260+(pal-70)/250));};
 const grow=c=>{const g=(c.big?28:18)*(c.o===G.P?1.4:.85)*(1+.1*((c.lv||1)-1));const h=bestHero(c,'d');return g*(1+(h?h.d-50:0)/200);};
@@ -415,14 +419,51 @@ const supplyLoss=(a,b,o)=>cdist(a,b)/100*(G.cities[a].o===o&&G.cities[b].o===o?.
 function routeInfo(s,path,o){let len=0,loss=0,prev=s;for(const v of path){len+=cdist(prev,v);loss+=supplyLoss(prev,v,o);prev=v;}return {len,loss:Math.min(.5,loss),days:Math.ceil(len/10/4*30)};}
 function dispatch(from,to,frac,hids){
   hids=hids||[];const path=route(from.id,to.id,from.o);if(!path)return false;
-  const tr=Math.floor(from.troops*frac);if(tr<300)return false;from.troops-=tr;
+  const tr=Math.floor(from.troops*frac);if(tr<300)return false;
+  const need=foodCost(tr,routeInfo(from.id,path,from.o).len),f=from.o,have=G.food[f]||0;
+  if(f!==G.P&&have<need*.5)return false;
+  const hungry=have<need;G.food[f]=Math.max(0,have-need);from.troops-=tr;
   from.heroes=from.heroes.filter(i=>!hids.includes(i));
   const nx=path.shift();
-  G.armies.push({o:from.o,from:from.id,to:nx,dest:to.id,path,troops:tr,heroes:hids,p:0,len:cdist(from.id,nx),lv:from.lv||1});return true;
+  G.armies.push({id:Math.random()*1e9|0,o:from.o,from:from.id,to:nx,dest:to.id,path,troops:tr,heroes:hids,p:0,len:cdist(from.id,nx),lv:from.lv||1,hungry});return hungry?'hungry':true;
 }
-function step(a){const c=G.cities[a.to];a.troops=Math.max(1,Math.round(a.troops*(1-supplyLoss(a.from,a.to,a.o))));
+function step(a){if(a.hunt!==undefined)return huntStep(a);const c=G.cities[a.to];a.troops=Math.max(1,Math.round(a.troops*(1-supplyLoss(a.from,a.to,a.o)*(a.hungry?3:1))));
   if(c.o===a.o&&a.path&&a.path.length){a.from=a.to;a.to=a.path.shift();a.p=0;a.len=cdist(a.from,a.to);return true;}
   a.path=[];return false;}
+// ===== 길 위의 전투(야전)·요격 =====
+function armyPos(a){const f=G.cities[a.from],t=G.cities[a.to];return {x:f.x+(t.x-f.x)*a.p,y:f.y+(t.y-f.y)*a.p};}
+function hunt(from,t,frac,hids){hids=hids||[];if(!t||t.o===from.o)return false;
+  const nx=from.id===t.to?t.from:(route(from.id,t.to,from.o)||[])[0];if(nx==null)return false;
+  const tr=Math.floor(from.troops*frac);if(tr<300)return false;
+  const f=from.o,need=foodCost(tr,cdist(from.id,nx)*2),have=G.food[f]||0;if(f!==G.P&&have<need*.5)return false;
+  G.food[f]=Math.max(0,have-need);from.troops-=tr;from.heroes=from.heroes.filter(i=>!hids.includes(i));
+  G.armies.push({id:Math.random()*1e9|0,o:f,from:from.id,to:nx,dest:nx,path:[],troops:tr,heroes:hids,p:0,len:cdist(from.id,nx),lv:from.lv||1,hungry:have<need,hunt:t.id,home:from.id});return true;}
+function goHome(a){a.hunt=null;const c=G.cities[a.to];if(c.o===a.o)return false;
+  let best=null,bd=1e9;for(const x of G.cities)if(x.o===a.o){const d=cdist(a.to,x.id);if(d<bd){bd=d;best=x;}}
+  const path=best&&route(a.to,best.id,a.o);if(!path||!path.length)return false;
+  a.from=a.to;a.to=path.shift();a.path=path;a.dest=best.id;a.p=0;a.len=cdist(a.from,a.to);a.hunt=undefined;a.homing=1;return true;}
+function huntStep(a){a.troops=Math.max(1,Math.round(a.troops*(1-supplyLoss(a.from,a.to,a.o)*(a.hungry?3:1))));
+  const t=a.hunt!=null&&G.armies.find(x=>x.id===a.hunt&&!x.dead);
+  if(!t)return goHome(a);
+  const nx=a.to===t.to?t.from:(route(a.to,t.to,a.o)||[])[0];if(nx==null||nx===a.to)return goHome(a);
+  a.from=a.to;a.to=nx;a.dest=nx;a.p=0;a.len=cdist(a.from,a.to);return true;}
+function fieldPow(x){const h=lead(x.heroes)||NOA;return x.troops*(.7+h.a/166)*lvM(x.lv)*(x.hungry?.8:1)*(x.o===G.P?1.1:1)*(x.hunt!=null?1.15:1)*(.85+Math.random()*.3);}
+function fieldBattle(a,b){const A=fieldPow(a),B=fieldPow(b),w=A>=B?a:b,l=w===a?b:a,W=Math.max(A,B),L=Math.min(A,B),pos=armyPos(l);
+  w.troops=Math.max(200,Math.round(w.troops*(1-L/W*.75)));l.dead=true;
+  const caught=[];for(const i of l.heroes){if(Math.random()<.2){const h=H(i);
+      if(w.o===G.P&&Math.random()<.5){h.f=w.o;w.heroes.push(i);toast(`${h.n}이(가) 우리 편에 합류했어요!`);}else{h.f=-2;caught.push(h.n);}}}
+  l.heroes=l.heroes.filter(i=>H(i).f===l.o);heroReturn(l,0);
+  const me=w.o===G.P?1:l.o===G.P?-1:0,wl=lead(w.heroes)||NOA,ll=lead(l.heroes)||NOA;
+  if(me)toast(me>0?`길 위의 전투 승리! ${FAC[l.o].n}군을 무찔렀어요 · 남은 병력 ${kf(w.troops)}`:`길 위의 전투 패배… ${FAC[w.o].n}군에게 부대를 잃었어요${caught.length?` · ${caught.join('·')} 사로잡힘`:''}`);
+  mfloat(pos.x,pos.y-10,me>0?'야전 승리':me<0?'야전 패배':'야전',me>0?'#ffe27a':me<0?'#ff9a8a':'#f3e6c8');
+  if(w.hunt!=null&&w.hunt===l.id&&!w.homing){[w.from,w.to]=[w.to,w.from];w.p=1-w.p;w.path=[];w.dest=w.to;w.hunt=undefined;w.homing=1;}}
+function fieldCheck(){const A=G.armies;
+  for(let i=0;i<A.length;i++)for(let j=i+1;j<A.length;j++){const a=A[i],b=A[j];if(a.o===b.o||a.dead||b.dead)continue;
+    let meet=false;
+    if(a.from===b.to&&a.to===b.from)meet=a.p+b.p>=1;
+    else if(a.from===b.from&&a.to===b.to)meet=Math.abs(a.p-b.p)*a.len<2;
+    if(meet)fieldBattle(a,b);}
+  if(A.some(a=>a.dead)){G.armies=A.filter(a=>!a.dead);checkDead();}}
 function aiLead(c){if(!c.heroes.length||Math.random()<.2)return [];const s=c.heroes.map(H).sort((x,y)=>y.a-x.a);return s.slice(0,Math.min(2,Math.max(1,s.length-1))).map(h=>h.id);}
 
 function arrive(a){
@@ -470,6 +511,9 @@ function mAI(f){
   const atkPow=c=>{const h=bestHero(c,'a');return c.troops*.6*(.7+(h?h.a:50)/166)*lvM(c.lv);};
   const defPow=t=>{const h=defHeroes(t).map(H)[0];return t.troops*(.7+(h?h.d:45)/166)*(t.o?1.2:1)*lvM(t.lv);};
   aiEcon(f,mine);
+  // 0) 요격: 우리 성으로 오는 적 부대를 성 앞길에서 막음
+  for(const e of G.armies){if(e.o===f||e.dead||e.hunt!=null)continue;const c=G.cities[e.to];if(c.o!==f||G.armies.some(x=>x.hunt===e.id))continue;
+    if(c.troops*.6>e.troops*1.2&&Math.random()<.5&&hunt(c,e,.6,aiLead(c)))return;}
   // 1) 합동 공격: 목표에 닿는 우리 성 여러 곳이 함께 출진
   const tgts=[...new Set(mine.flatMap(c=>ADJ[c.id]).filter(i=>G.cities[i].o!==f))].map(i=>G.cities[i]);
   const sc=t=>defPow(t)*(t.o===0?.8:1)*(t.o===G.P?1.15:1);
@@ -505,9 +549,14 @@ let pTimer=0;
 function mUpdate(dt){
   G.t+=dt;
   for(const c of G.cities)if(c.o>0&&c.troops<cap(c))c.troops=Math.min(cap(c),c.troops+grow(c)*dt);
-  G.inc-=dt;if(G.inc<=0){G.inc+=4;for(const c of G.cities)if(c.o>0)G.gold[c.o]=(G.gold[c.o]||0)+income(c);}
+  G.inc-=dt;if(G.inc<=0){G.inc+=4;for(const c of G.cities)if(c.o>0){G.gold[c.o]=(G.gold[c.o]||0)+income(c);G.food[c.o]=(G.food[c.o]||0)+harvest(c);}
+    for(let f=1;f<=8;f++){if(G.dead[f])continue;const tr=G.cities.filter(c=>c.o===f).reduce((s,c)=>s+c.troops,0)+G.armies.filter(a=>a.o===f).reduce((s,a)=>s+a.troops,0);
+      G.food[f]=(G.food[f]||0)-tr/1000*6;
+      if(G.food[f]<0){G.food[f]=0;for(const c of G.cities)if(c.o===f)c.troops*=.97;if(f===G.P)toast('군량이 바닥나서 병사들이 떠나고 있어요');}
+      else if(f!==G.P&&G.food[f]<300&&G.gold[f]>600){G.gold[f]-=FOOD_BUY.gold*2;G.food[f]+=FOOD_BUY.food*2;}}}
   for(let i=G.pend.length-1;i>=0;i--){const p=G.pend[i];if(G.t>=p.at){if(p.cell.o!==p.o){p.cell.o=p.o;p.cell.t=G.t;}G.pend.splice(i,1);}}
-  for(const a of G.armies){const own=G.cities[a.from].o===a.o&&G.cities[a.to].o===a.o;a.p+=(own?13:10)*dt/a.len;}
+  for(const a of G.armies){const own=G.cities[a.from].o===a.o&&G.cities[a.to].o===a.o;a.p+=(own?13:10)*(a.hunt!=null?1.2:1)*dt/a.len;}
+  fieldCheck();
   for(const a of G.armies)if(a.p>=1)step(a);
   const done=G.armies.filter(a=>a.p>=1);G.armies=G.armies.filter(a=>a.p<1);done.forEach(arrive);
   for(let f=1;f<=8;f++){if(f===G.P||G.dead[f])continue;G.aiT[f]-=dt;if(G.aiT[f]<=0){G.aiT[f]=5+Math.random()*4;mAI(f);}}
@@ -518,7 +567,7 @@ function mUpdate(dt){
   if(G.queue.length&&!modalOpen)nextQueue();
 }
 function mHud(){
-  const yr=190+Math.floor(G.t/48),mo=Math.floor(G.t/4)%12+1;$('mdate').innerHTML=`${yr}년 ${mo}월 · 금 <b>${Math.floor(G.gold[G.P]||0).toLocaleString()}</b>`;
+  const yr=190+Math.floor(G.t/48),mo=Math.floor(G.t/4)%12+1;$('mdate').innerHTML=`${yr}년 ${mo}월 · 금 <b>${Math.floor(G.gold[G.P]||0).toLocaleString()}</b> · 군량 <b>${Math.floor(G.food[G.P]||0).toLocaleString()}</b>`;
   const cnt={};for(const c of G.cities)cnt[c.o]=(cnt[c.o]||0)+1;
   $('mbar').innerHTML=Object.keys(FAC).filter(f=>f>0&&cnt[f]).sort((a,b)=>(b==G.P)-(a==G.P)).map(f=>`<i style="width:${cnt[f]/CT.length*100}%;background:${FAC[f].c}"></i>`).join('');
   $('mfac').innerHTML=`${rimg(G.P)}${FAC[G.P].n}군 <span style="font:800 13px 'Noto Sans KR';color:var(--sub)">성 ${cnt[G.P]||0}/${CT.length}</span>`;
@@ -529,11 +578,11 @@ let lastPanel='';
 function renderPanel(soft){
   const p=$('mpanel');let h='';
   if(G.sel==null){const mine=G.cities.filter(c=>c.o===G.P),tr=mine.reduce((s,c)=>s+c.troops,0),hs=mine.reduce((s,c)=>s+c.heroes.length,0);
-    h=`<h3>${FAC[G.P].n}군 <span>총병력 ${kf(tr)} · 장수 ${hs}명</span></h3><p>우리 성(${FAC[G.P].n} 색)을 누르고, 이어서 아무 도시나 누르면 병력 70%가 도로를 따라 출진해요. 멀수록 오래 걸리고, 우리 땅 밖에서는 보급 손실이 커요. 적 도시에 닿으면 전투가 시작돼요.</p>`;}
+    h=`<h3>${FAC[G.P].n}군 <span>총병력 ${kf(tr)} · 장수 ${hs}명</span></h3><p>우리 성(${FAC[G.P].n} 색)을 누르고, 이어서 아무 도시나 누르면 병력 70%가 도로를 따라 출진해요. 멀수록 오래 걸리고, 우리 땅 밖에서는 보급 손실이 커요. 적 도시에 닿으면 전투가 시작돼요. 길에서 적 부대와 마주치면 야전이 벌어지고, 우리 성을 고른 뒤 적 부대를 누르면 요격하러 나가요.</p>`;}
   else{const c=G.cities[G.sel],own=c.o===G.P;
     h=`<h3>${c.o>0?rimg(c.o):badge(c.o,FAC[c.o].n)}${c.n} ${c.o>0?`<em class="lvt">Lv${c.lv||1}</em>`:''}<span>${FAC[c.o].n}${c.o?'군':''} · 병력 ${kf(c.troops)}${c.big?' · 대도시':''}</span></h3>`;
     if(own){const mx=(c.lv||1)>=LVMAX,k=upCost(c);
-      h+=`<div class="up"><button data-up="1" ${mx||G.gold[G.P]<k?'disabled':''}>${mx?'최고 단계':`성 강화 · 금 ${k.toLocaleString()}`}</button><small>${mx?'병사 Lv5 · 더 강화할 수 없어요':`병사 Lv${c.lv||1} → ${(c.lv||1)+1}<br>공격·방어 +12%, 병력 상한·증가 늘어요`}</small></div>`;}
+      h+=`<div class="up"><button data-up="1" ${mx||G.gold[G.P]<k?'disabled':''}>${mx?'최고 단계':`성 강화 · 금 ${k.toLocaleString()}`}</button><small>${mx?'병사 Lv5 · 더 강화할 수 없어요':`병사 Lv${c.lv||1} → ${(c.lv||1)+1}<br>공격·방어 +12%, 병력 상한·증가 늘어요`}</small></div><div class="up"><button data-buy="1" ${G.gold[G.P]<FOOD_BUY.gold?'disabled':''}>군량 사기 · 금 ${FOOD_BUY.gold}</button><small>군량 +${FOOD_BUY.food}<br>원정 거리·병력만큼 군량이 들어요</small></div>`;}
     if(c.o===0){const fr=c.heroes.filter(i=>H(i).f===0),nb=ADJ[c.id].some(j=>G.cities[j].o===G.P);
       h+=fr.length?`<p>${nb?'재야 장수를 금으로 등용할 수 있어요. 성공하면 이웃한 우리 성으로 와요.':'재야 장수가 있어요. 이웃한 우리 성이 있어야 등용할 수 있어요.'}</p>`+fr.map(i=>{const x=H(i),k=rcCost(x),cd=G.rcd[i]>G.t;
         return `<div class="rc">${pimg(i)}<span>${x.n}<small>무${x.a} 통${x.d} 지${x.i} · ${x.s}</small></span><button data-rc="${i}" ${!nb||cd||G.gold[G.P]<k?'disabled':''}>${cd?`${Math.ceil(G.rcd[i]-G.t)}초 후`:`등용 · 금 ${k}`}<small>성공 ${Math.round(rcChance(x,G.P)*100)}%</small></button></div>`;}).join(''):'<p>재야 장수가 없어요.</p>';}
@@ -545,20 +594,27 @@ function renderPanel(soft){
 function leadOf(c){let l=(G.lead[c.id]||[]).filter(i=>c.heroes.includes(i));if(!l.length){const b=c.heroes.map(H).sort((x,y)=>(y.a+y.d)-(x.a+x.d))[0];l=b?[b.id]:[];}G.lead[c.id]=l;return l;}
 $('mpanel').addEventListener('click',e=>{if(G&&G.sel!=null){const c=G.cities[G.sel],u=e.target.closest('[data-up]'),r=e.target.closest('[data-rc]');
     if(u){upgrade(c);renderPanel();mHud();return;}
+    if(e.target.closest('[data-buy]')){if(G.gold[G.P]>=FOOD_BUY.gold){G.gold[G.P]-=FOOD_BUY.gold;G.food[G.P]=(G.food[G.P]||0)+FOOD_BUY.food;}renderPanel();mHud();return;}
     if(r){const i=+r.dataset.rc,to=ADJ[c.id].map(j=>G.cities[j]).filter(x=>x.o===G.P).sort((a,b)=>b.troops-a.troops)[0];if(to){recruit(i,G.P,c,to);renderPanel();mHud();}return;}}
   const b=e.target.closest('[data-h]');if(!b||!b.matches('button')||G.sel==null)return;const i=+b.dataset.h,l=leadOf(G.cities[G.sel]);if(l.includes(i)){if(l.length>1)l.splice(l.indexOf(i),1);}else if(l.length<3)l.push(i);else toast('최대 3명까지 데려갈 수 있어요');G.lead[G.sel]=l;renderPanel();});
 
 // ================= map input & draw =================
 mcv.addEventListener('pointerdown',e=>{if(mode!=='map'||modalOpen)return;const r=mcv.getBoundingClientRect(),x=(e.clientX-r.left-MV.ox)/MV.s,y=(e.clientY-r.top-MV.oy)/MV.s;
   let b=null,bd=16;for(const c of G.cities){const d=Math.hypot(c.x-x,c.y-y);if(d<bd){bd=d;b=c;}}
-  if(!b){G.sel=null;renderPanel();return;}
   const s=G.sel!=null?G.cities[G.sel]:null;
+  let ea=null,ed=11;for(const a of G.armies){if(a.o===G.P)continue;const q=armyPos(a),d=Math.hypot(q.x+4-x,q.y-3-y);if(d<ed){ed=d;ea=a;}}
+  if(ea&&(!b||ed<bd*.7)){const eh=lead(ea.heroes)||NOA;
+    if(s&&s.o===G.P){const ld=leadOf(s).slice();if(s.troops*.7<300){toast('병력이 부족해요');return;}
+      if(hunt(s,ea,.7,ld)){toast(`${ld.length?ld.map(i=>H(i).n).join('·'):'무명 장수'} 요격 출진 → ${FAC[ea.o].n}군 ${eh.n} (${kf(ea.troops)}) · 길에서 만나면 기습 보너스`);G.lead[s.id]=[];G.sel=null;}
+      else toast('그 부대에게 갈 길이 없어요');renderPanel();return;}
+    toast(`${FAC[ea.o].n}군 ${eh.n} · 병력 ${kf(ea.troops)} → ${G.cities[ea.dest!=null?ea.dest:ea.to].n} · 우리 성을 고른 뒤 이 부대를 누르면 요격해요`);return;}
+  if(!b){G.sel=null;renderPanel();return;}
   if(s&&s.o===G.P&&b!==s){
     const path=route(s.id,b.id,G.P);if(!path){toast('갈 수 있는 길이 없어요');return;}
     if(s.troops*.7<300){toast('병력이 부족해요');return;}
     const ri=routeInfo(s.id,path,G.P),ld=leadOf(s).slice();
-    if(dispatch(s,b,.7,ld)){const via=path.slice(0,-1).map(i=>G.cities[i].n),fb=path.slice(0,-1).find(i=>G.cities[i].o!==G.P);
-      toast(`${ld.length?ld.map(i=>H(i).n).join('·'):'무명 장수'} 출진 → ${b.n}${via.length?` (${via.join('→')} 경유)`:''} · 약 ${ri.days}일 · 보급 손실 ${Math.round(ri.loss*100)}%${fb!=null?` · ${G.cities[fb].n}에서 먼저 전투`:''}`);G.lead[s.id]=[];G.sel=null;}
+    const fc=foodCost(Math.floor(s.troops*.7),ri.len),dr=dispatch(s,b,.7,ld);if(dr){const via=path.slice(0,-1).map(i=>G.cities[i].n),fb=path.slice(0,-1).find(i=>G.cities[i].o!==G.P);
+      toast(`${ld.length?ld.map(i=>H(i).n).join('·'):'무명 장수'} 출진 → ${b.n}${via.length?` (${via.join('→')} 경유)`:''} · 약 ${ri.days}일 · 보급 손실 ${Math.round(ri.loss*100)}%${fb!=null?` · ${G.cities[fb].n}에서 먼저 전투`:''} · 군량 ${fc}${dr==='hungry'?' (군량 부족! 보급 손실 3배)':''}`);G.lead[s.id]=[];G.sel=null;}
     renderPanel();return;}
   G.sel=G.sel===b.id?null:b.id;renderPanel();});
 document.querySelectorAll('#spd button').forEach(b=>b.addEventListener('click',()=>setSpeed(+b.dataset.s)));
@@ -582,6 +638,8 @@ function mDraw(){
     for(let k=1;k<(c.lv||1);k++){g.fillStyle='#1c1408';g.fillRect(c.x+r+1.5,c.y+r-k*3,3,3);g.fillStyle='#ffe27a';g.fillRect(c.x+r+2,c.y+r-k*3+.5,2,2);}}
   for(const a of G.armies){if(a.o!==G.P||!a.path||!a.path.length)continue;g.strokeStyle=FAC[a.o].l;g.globalAlpha=.8;g.lineWidth=1.2;g.setLineDash([3,2]);g.lineDashOffset=-T*12;g.beginPath();
     let c=G.cities[a.to];g.moveTo(c.x,c.y);for(const v of a.path){c=G.cities[v];g.lineTo(c.x,c.y);}g.stroke();g.setLineDash([]);g.globalAlpha=1;}
+  for(const a of G.armies){if(a.o!==G.P||a.hunt==null)continue;const t=G.armies.find(x=>x.id===a.hunt);if(!t)continue;const p=armyPos(a),q=armyPos(t);
+    g.strokeStyle='#ff6a5a';g.globalAlpha=.85;g.lineWidth=1.2;g.setLineDash([2,2]);g.lineDashOffset=-T*12;g.beginPath();g.moveTo(p.x+4,p.y-3);g.lineTo(q.x+4,q.y-3);g.stroke();g.setLineDash([]);g.globalAlpha=1;}
   for(const a of G.armies){const f=G.cities[a.from],t=G.cities[a.to],x=f.x+(t.x-f.x)*a.p,y=f.y+(t.y-f.y)*a.p;
     g.fillStyle='#2a2116';g.fillRect(x-.5,y-9,1,10);g.fillStyle=FAC[a.o].c;g.fillRect(x+.5,y-9,8,6);g.fillStyle=FAC[a.o].d;g.fillRect(x+.5,y-4,8,1);
     g.fillStyle='#fff';g.font='400 5px "Black Han Sans",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(a.heroes.length?H(a.heroes[0]).n[0]:'군',x+4.5,y-6.3);
