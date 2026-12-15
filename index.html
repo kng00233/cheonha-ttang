@@ -112,7 +112,7 @@ button.sec{background:#3d3528;color:var(--ink)}
     </div>
   </form>
   <p id="lmsg" role="status"></p>
-  <p style="font-size:11px;opacity:.5;margin-top:4px">버전 2026-12-15e · 병종 고르기</p>
+  <p style="font-size:11px;opacity:.5;margin-top:4px">버전 2026-12-15f · 병종 고르기</p>
 </section>
 <section id="slots" class="scr">
   <div class="shead"><h1>천하 땅따먹기</h1><button id="logout" class="sec">로그아웃</button></div>
@@ -1418,7 +1418,7 @@ $('fgrid').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(
 // ================= loop =================
 let last=performance.now();
 function loop(t){const dt=Math.min(.05,(t-last)/1000);last=t;
-  if(mode==='map'&&G){if(!modalOpen&&cutQ.length&&!G.over)playCut(cutQ.shift());if(!modalOpen&&speed>0)mUpdate(dt*speed);mDraw();if(CUT)cutDraw();}
+  if(mode==='map'&&G){if(!modalOpen&&cutQ.length&&!G.over)playCut(cutQ.shift());if(!modalOpen&&!CUT&&speed>0)mUpdate(dt*speed);mDraw();if(CUT)cutDraw();}
   else if(mode==='bat'&&B){if(!B.duel)bUpdate(dt);bDraw();}
   else if(mode==='tb'&&TB)tbDrawFrame(dt);
   requestAnimationFrame(loop);}
