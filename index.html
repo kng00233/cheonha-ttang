@@ -1149,7 +1149,7 @@ async function cloudAuth(signup){let id=$('lem').value.trim().toLowerCase().repl
     if(r.error)throw r.error;
     if(!r.data.session){lmsg('가입됐어요. 로그인을 눌러 주세요.');return;}
     setCloudUser(r.data.session.user);lmsg('');openSlots();}
-  catch(e){const m=String(e.message||e);lmsg(/Invalid login/i.test(m)?'아이디 또는 비밀번호가 맞지 않아요. 이 아이디로 처음이면 회원가입을 먼저 눌러 주세요':/registered|exists/i.test(m)?'이미 있는 아이디예요. 다른 아이디를 쓰거나 로그인해 주세요':/not confirmed/i.test(m)?'서버가 아직 가입 확인을 요구하고 있어요. 곧 고쳐 둘게요':/rate limit/i.test(m)?'잠시 뒤에 다시 해 주세요':'오류: '+m);}}
+  catch(e){const m=String(e.message||e);lmsg(/Invalid login/i.test(m)?'아이디 또는 비밀번호가 맞지 않아요. 이 아이디로 처음이면 회원가입을 먼저 눌러 주세요':/registered|exists/i.test(m)?'이미 있는 아이디예요. 다른 아이디를 쓰거나 로그인해 주세요':/not confirmed/i.test(m)?'이 아이디는 가입 확인 대기 상태예요. 새 아이디로 회원가입해 주세요':/rate limit/i.test(m)?'잠시 뒤에 다시 해 주세요':'오류: '+m);}}
 function setCloudUser(u){S.user={id:u.id,name:(u.email||'').split('@')[0]};LS.set('cht.lastid',(u.email||'').split('@')[0]);}
 $('lform').addEventListener('submit',e=>{e.preventDefault();if(S.mode==='cloud')cloudAuth(false);else localLogin();});
 $('lsignup').addEventListener('click',()=>cloudAuth(true));
